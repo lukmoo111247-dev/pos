@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ร้านค้า POS</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px -apple-system,"Thonburi",sans-serif;background:#eef3f2;color:#14302f}
+nav{display:flex;gap:6px;padding:max(10px,env(safe-area-inset-top)) 10px 10px;background:#0f4c4a;position:sticky;top:0;z-index:2}
+nav button{flex:1;background:none;color:#fff}nav button.on{background:#fff;color:#0f4c4a}
+button,input,select,textarea{font:inherit;font-size:16px;border-radius:10px;border:1px solid #cbdad8;padding:11px;touch-action:manipulation}
+button{background:#dfeae8;border:0;color:#14302f;font-weight:600}.go{background:#0f4c4a;color:#fff}.pay{background:#f2a900;font-size:22px;width:100%;padding:16px}.del{color:#b42318}
+input,select,textarea{width:100%;background:#fff;color:#14302f}
+main{padding:10px}.box{background:#fff;border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0}.row>.g{flex:1;min-width:0}
+.cols{display:grid;gap:10px;grid-template-columns:1fr}@media(min-width:760px){.cols{grid-template-columns:1.2fr 1fr;align-items:start}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}.tiles button{text-align:left;min-height:80px}
+small{color:#5d7573;display:block}.big{font-size:30px;font-weight:800;text-align:right}
+.line{border-bottom:1px solid #e3ecea;padding:4px 0}
+#cam video{border-radius:10px}#toast{position:fixed;left:10px;right:10px;bottom:20px;padding:14px;border-radius:12px;background:#14302f;color:#fff;text-align:center;z-index:9;pointer-events:none}
+#modal{position:fixed;inset:0;background:#0008;z-index:5;overflow:auto;padding:30px 12px}#modal>div{background:#fff;border-radius:14px;padding:16px;max-width:460px;margin:auto}
+pre{white-space:pre-wrap;font-size:15px}[hidden]{display:none!important}
+</style></head><body>
+<nav><button data-p="sell" class="on">ขาย</button><button data-p="stock">สินค้า</button><button data-p="hist">ยอดขาย</button><button data-p="data">สำรอง/ตั้งค่า</button></nav>
+<main>
+<section id="sell" class="cols">
+ <div>
+  <div class="box">
+   <input id="q" placeholder="ยิง/พิมพ์บาร์โค้ด หรือชื่อสินค้า แล้วกด Enter" enterkeyhint="done" autocomplete="off" autocorrect="off">
+   <div class="row"><button class="go g" id="live">สแกนด้วยกล้อง</button><button class="g" id="snap">ถ่ายรูปบาร์โค้ด</button></div>
+   <div id="camwrap" hidden><div id="cam"></div><button id="stop">ปิดกล้อง</button></div>
+  </div>
+  <div class="box tiles" id="tiles"></div>
+ </div>
+ <div class="box">
+  <div id="cart"></div>
+  <div class="row"><span>ส่วนลด (บาท)</span><input class="g" id="disc" type="number" inputmode="decimal"></div>
+  <div class="big" id="total"></div>
+  <select id="method"><option>เงินสด</option><option>โอน/พร้อมเพย์</option></select>
+  <div id="cashbox"><div class="row"><input id="cash" type="number" inputmode="decimal" placeholder="รับเงินมา"></div>
+  <div class="row" id="quick"><button class="g" data-c="0">พอดี</button><button class="g" data-c="100">100</button><button class="g" data-c="500">500</button><button class="g" data-c="1000">1000</button></div>
+  <div class="big" id="change"></div></div>
+  <button class="pay" id="checkout">คิดเงิน</button>
+  <div class="row"><button class="g" id="hold">พักบิล</button><button class="g del" id="clear">ล้างตะกร้า</button></div>
+ </div>
+</section>
+<section id="stock" hidden><div class="box"><button class="go" id="new">+ เพิ่มสินค้า</button><div class="row"><input id="find" placeholder="ค้นหาสินค้า"></div><div id="list"></div></div></section>
+<section id="hist" hidden><div class="box"><div class="row"><input class="g" type="date" id="from"><span>ถึง</span><input class="g" type="date" id="to"></div>
+<div class="row"><button class="g" data-r="0">วันนี้</button><button class="g" data-r="1">เมื่อวาน</button><button class="g" data-r="7">7 วัน</button><button class="g" data-r="m">เดือนนี้</button></div></div>
+<div class="box"><button class="pay" id="daily">ส่งยอดขายวันนี้เข้าเมล</button></div><div class="box" id="alerts"></div><div class="box"><div id="sum"></div><div class="row"><button class="g go" id="line">ส่งสรุปให้เจ้าของทาง LINE</button><button class="g" id="copy">คัดลอกสรุป</button></div></div><div class="box" id="days"></div><div class="box" id="bills"></div></section>
+<section id="data" hidden><div class="box">
+ <div class="row"><input id="shop" placeholder="ชื่อร้าน"></div>
+ <small>อีเมลเจ้าของ (แจ้งเตือนเมื่อยกเลิกบิล)</small><div class="row"><input id="mail" type="email" placeholder="owner@gmail.com"></div>
+ <small>ลิงก์ส่งอีเมลอัตโนมัติ (Google Apps Script)</small><div class="row"><input id="hook" placeholder="https://script.google.com/macros/s/.../exec" autocapitalize="off"><button id="test">ทดสอบ</button></div>
+ <p id="status"></p>
+ <button class="go" id="export">สำรองข้อมูล</button>
+ <p>กู้คืน: วางข้อความสำรองในช่องนี้ หรือเลือกไฟล์</p>
+ <textarea id="backup" rows="6"></textarea>
+ <div class="row"><button id="import">กู้คืนข้อมูล</button><input class="g" type="file" id="file"></div>
+</div></section>
+</main>
+<input type="file" id="photo" accept="image/*" capture="environment" hidden>
+<div id="photobox" style="position:absolute;left:-9999px;width:800px"></div>
+<div id="modal" hidden><div></div></div><div id="toast" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script>
+const KEY='shoppos_v1',$=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const r=n=>Math.round((+n||0)*100)/100;
+const money=n=>'฿'+r(n).toLocaleString('th-TH',{minimumFractionDigits:2});
+const blank=()=>({shop:'ร้านของฉัน',items:[],sales:[],held:[],cart:[],backupAt:0});
+let db=blank(),canSave=true,scanner=null,onScan=null,last='',lastAt=0,audio,tt;
+try{const s=localStorage.getItem(KEY);if(s)db={...blank(),...JSON.parse(s)}}catch(e){canSave=false}
+function save(){
+ if(!canSave)return false;
+ try{localStorage.setItem(KEY,JSON.stringify(db));return true}
+ catch(e){toast('บันทึกไม่สำเร็จ! สำรองข้อมูลทันที');return false}
+}
+function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2500)}
+function beep(){try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();audio.resume();const o=audio.createOscillator();o.connect(audio.destination);o.frequency.value=1200;o.start();o.stop(audio.currentTime+.09)}catch(e){}}
+// กล่องโต้ตอบของแอปเอง (alert/confirm อาจไม่ทำงานในแอปอย่าง Koder)
+function modal(html){const m=$('modal');m.firstChild.innerHTML=html;m.hidden=false;return m.firstChild}
+const close=()=>$('modal').hidden=true;
+function ask(msg,yes){const m=modal(`<p>${esc(msg)}</p><div class="row"><button class="g" id="no">ยกเลิก</button><button class="g go" id="yes">ตกลง</button></div>`);m.querySelector('#no').onclick=close;m.querySelector('#yes').onclick=()=>{close();yes()}}
+const byCode=c=>db.items.find(i=>i.code.toLowerCase()===c.toLowerCase());
+const byId=id=>db.items.find(i=>i.id===id);
+
+function add(id,d=1){
+ const p=byId(id);if(!p)return;
+ let l=db.cart.find(c=>c.id===id);
+ if(!l)db.cart.push(l={id,name:p.name,price:p.price,cost:p.cost,qty:0});
+ l.qty+=d;
+ if(l.qty<=0)db.cart=db.cart.filter(c=>c!==l);
+ else if(d>0){beep();toast(l.qty>p.stock?`${p.name}: เกินสต็อกที่บันทึกไว้`:`เพิ่ม ${p.name}`)}
+ save();draw();
+}
+function scanned(code){
+ code=code.trim();if(!code)return;
+ const p=byCode(code);
+ if(p)add(p.id);else{stopCam();editor(null,code,true)}
+}
+function editor(p,code='',toCart=false){
+ const v={name:'',code,price:'',cost:'',stock:toCart?1:0,min:5,...p};
+ const f=(k,t,type)=>`<small>${t}</small><input id="f_${k}" value="${esc(v[k])}" ${type?'type="number" inputmode="decimal"':''}>`;
+ const m=modal(`<b>${p?'แก้ไขสินค้า':'สินค้าใหม่'}</b>${f('code','บาร์โค้ด/รหัส')}<div class="row"><button id="fs" class="g">ถ่ายรูปบาร์โค้ด</button></div>${f('name','ชื่อสินค้า')}${f('price','ราคาขาย',1)}${f('cost','ต้นทุน',1)}${f('stock','จำนวนคงเหลือ',1)}${f('min','เตือนเมื่อเหลือไม่เกิน',1)}<div class="row">${p?'<button class="del" id="fd">ลบ</button>':''}<button class="g" id="fx">ยกเลิก</button><button class="g go" id="fok">บันทึก</button></div>`);
+ const q=s=>m.querySelector(s);
+ q('#fx').onclick=close;
+ q('#fs').onclick=()=>photo(c=>q('#f_code').value=c);
+ if(p)q('#fd').onclick=()=>ask('ลบ '+p.name+' ?',()=>{db.items=db.items.filter(i=>i!==p);db.cart=db.cart.filter(c=>c.id!==p.id);save();draw()});
+ q('#fok').onclick=()=>{
+  const n={id:p?p.id:'p'+Date.now(),name:q('#f_name').value.trim(),code:q('#f_code').value.trim(),price:r(q('#f_price').value),cost:r(q('#f_cost').value),stock:r(q('#f_stock').value),min:r(q('#f_min').value)};
+  if(!n.name||!q('#f_price').value||n.price<0)return toast('ใส่ชื่อและราคาขาย');
+  if(!n.code)n.code=n.id;
+  if(db.items.some(i=>i.id!==n.id&&i.code.toLowerCase()===n.code.toLowerCase()))return toast('รหัสนี้มีแล้ว');
+  if(p)Object.assign(p,n);else db.items.push(n);
+  save();close();if(toCart)add(n.id);else draw();
+ };
+}
+
+async function stopCam(){const s=scanner;scanner=null;$('camwrap').hidden=true;if(s){try{await s.stop();s.clear()}catch(e){}}}
+$('live').onclick=async()=>{
+ if(!window.Html5Qrcode)return toast('โหลดตัวสแกนไม่ได้ ต้องต่ออินเทอร์เน็ต');
+ if(scanner)return;
+ beep();$('camwrap').hidden=false;const s=scanner=new Html5Qrcode('cam');
+ try{await s.start({facingMode:'environment'},{fps:10},code=>{
+   const now=Date.now();if(code===last&&now-lastAt<2000){lastAt=now;return}
+   last=code;lastAt=now;scanned(code)})}
+ catch(e){scanner=null;$('camwrap').hidden=true;toast('เปิดกล้องสดไม่ได้ ใช้ "ถ่ายรูปบาร์โค้ด" หรือเปิดใน Safari')}
+};
+$('stop').onclick=stopCam;
+function photo(cb){if(!window.Html5Qrcode)return toast('โหลดตัวสแกนไม่ได้ ต้องต่ออินเทอร์เน็ต');stopCam();onScan=cb;$('photo').value='';$('photo').click()}
+$('snap').onclick=()=>{beep();photo(scanned)};
+$('photo').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;toast('กำลังอ่าน...');
+ try{const s=new Html5Qrcode('photobox'),code=await s.scanFile(f,false);s.clear();beep();onScan(code)}
+ catch(x){toast('อ่านไม่ได้ ถ่ายใกล้ ๆ ให้ชัดและตรง หรือพิมพ์รหัส')}
+};
+
+function totals(){const sub=r(db.cart.reduce((a,c)=>a+c.price*c.qty,0)),disc=Math.min(sub,Math.max(0,r($('disc').value)));return{sub,disc,total:r(sub-disc)}}
+function pay(){
+ const {total}=totals(),cash=r($('cash').value);
+ $('total').textContent='ยอด '+money(total);
+ $('cashbox').hidden=$('method').value!=='เงินสด';
+ $('change').textContent=!$('cash').value?'':cash<total?'ขาด '+money(total-cash):'ทอน '+money(cash-total);
+}
+function draw(){
+ $('cart').innerHTML=db.cart.map(c=>`<div class="row line"><div class="g">${esc(c.name)}<small>${money(c.price)} × ${c.qty} = ${money(c.price*c.qty)}</small></div><button data-d="-1" data-id="${esc(c.id)}">−</button><b>${c.qty}</b><button data-d="1" data-id="${esc(c.id)}">+</button></div>`).join('')||'<small>ตะกร้าว่าง</small>';
+ const q=$('q').value.toLowerCase();
+ $('tiles').innerHTML=db.items.filter(i=>(i.name+' '+i.code).toLowerCase().includes(q)).slice(0,60).map(i=>`<button data-add="${esc(i.id)}">${esc(i.name)}<small>เหลือ ${i.stock}</small>${money(i.price)}</button>`).join('')||'<small>ยังไม่มีสินค้า สแกนบาร์โค้ดเพื่อเพิ่มได้เลย</small>';
+ const s=$('find').value.toLowerCase();
+ $('list').innerHTML=db.items.filter(i=>(i.name+' '+i.code).toLowerCase().includes(s)).map(i=>`<div class="row line"><div class="g">${esc(i.name)}<small>${esc(i.code)} | ${money(i.price)} | เหลือ ${i.stock}</small></div><button data-edit="${esc(i.id)}">แก้ไข</button></div>`).join('');
+ report();
+ $('status').textContent=(db.outbox?.length?'อีเมลรอส่ง '+db.outbox.length+' ฉบับ | ':'')+(canSave?'เครื่องนี้บันทึกข้อมูลได้':'เปิดที่นี่แล้วบันทึกข้อมูลไม่ได้ ห้ามใช้ขายจริง')+' | สำรองล่าสุด: '+(db.backupAt?new Date(db.backupAt).toLocaleString('th-TH'):'ยังไม่เคย');
+ pay();
+}
+const ymd=d=>{d=new Date(d);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const thDate=k=>new Date(k+'T12:00').toLocaleDateString('th-TH',{dateStyle:'medium'});
+const low=()=>db.items.filter(i=>i.stock<=(i.min??5));
+const profit=x=>x.total-x.lines.reduce((a,l)=>a+l.cost*l.qty,0);
+const sum=(a,f)=>r(a.reduce((t,x)=>t+f(x),0));
+let summary='';
+function range(k){
+ const a=new Date(),b=new Date();
+ if(k==='m')a.setDate(1);else if(k==='1'){a.setDate(a.getDate()-1);b.setDate(b.getDate()-1)}else if(k==='7')a.setDate(a.getDate()-6);
+ $('from').value=ymd(a);$('to').value=ymd(b);report();
+}
+function report(){
+ let f=$('from').value,t=$('to').value;if(f>t)[f,t]=[t,f];
+ const all=db.sales.map((x,n)=>({x,n,day:ymd(x.date)})).filter(o=>o.day>=f&&o.day<=t),ok=all.filter(o=>!o.x.void).map(o=>o.x);
+ const total=sum(ok,x=>x.total),cash=sum(ok.filter(x=>x.method==='เงินสด'),x=>x.total),top={};
+ ok.forEach(x=>x.lines.forEach(l=>top[l.name]=(top[l.name]||0)+l.qty));
+ const best=Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,5);
+ const rows=[['จำนวนบิล',ok.length],['ยอดขาย',money(total)],['ต้นทุน',money(total-sum(ok,profit))],['กำไร',money(sum(ok,profit))],['เฉลี่ยต่อบิล',money(ok.length?total/ok.length:0)],['เงินสด',money(cash)],['โอน',money(total-cash)],['ส่วนลดรวม',money(sum(ok,x=>x.disc))],['บิลที่ยกเลิก',all.length-ok.length]];
+ const title=f===t?thDate(f):thDate(f)+' - '+thDate(t);
+ $('sum').innerHTML=`<b>${esc(title)}</b>`+rows.map(v=>`<div class="row line"><span class="g">${v[0]}</span><b>${v[1]}</b></div>`).join('')+(best.length?'<p><b>ขายดี</b>'+best.map(v=>`<small>${esc(v[0])} × ${v[1]}</small>`).join('')+'</p>':'');
+ const L=low();
+ summary=`${db.shop}\nสรุป ${title}\n`+rows.map(v=>v[0]+': '+v[1]).join('\n')+(best.length?'\nขายดี: '+best.map(v=>v[0]+' ×'+v[1]).join(', '):'')+(L.length?'\nใกล้หมด: '+L.slice(0,20).map(i=>i.name+' (เหลือ '+i.stock+')').join(', '):'');
+ const d={};all.forEach(o=>{if(!o.x.void)(d[o.day]=d[o.day]||[]).push(o.x)});
+ $('days').innerHTML='<b>แยกรายวัน</b>'+(Object.keys(d).sort().reverse().map(k=>`<div class="row line"><div class="g">${thDate(k)}<small>${d[k].length} บิล | กำไร ${money(sum(d[k],profit))}</small></div><b>${money(sum(d[k],x=>x.total))}</b></div>`).join('')||'<small>ไม่มียอดขาย</small>');
+ $('bills').innerHTML='<b>บิล</b>'+(all.map(o=>`<div class="row line"><div class="g">${money(o.x.total)} ${o.x.void?'(ยกเลิกแล้ว)':''}<small>${new Date(o.x.date).toLocaleString('th-TH')} | ${esc(o.x.method)}</small></div><button data-bill="${o.n}">ดูบิล</button></div>`).join('')||'<small>ไม่มีบิลในช่วงนี้</small>');
+ const old=db.sales.length&&Date.now()-db.backupAt>864e5;
+ $('alerts').innerHTML='<b>แจ้งเตือน</b>'+(old?'<p class="del">ยังไม่ได้สำรองข้อมูลเกิน 1 วัน</p>':'')+(L.map(i=>`<div class="row line"><span class="g">${esc(i.name)}</span><b class="del">${i.stock<=0?'หมด':'เหลือ '+i.stock}</b></div>`).join('')||'<small>ไม่มีสินค้าใกล้หมด</small>');
+ const n=L.length+(old?1:0);document.querySelector('[data-p="hist"]').textContent='ยอดขาย'+(n?' 🔔'+n:'');
+}
+let sending=false;
+async function flush(){
+ if(sending||!db.hook)return;sending=true;
+ while(db.outbox?.length){
+  try{await fetch(db.hook,{method:'POST',mode:'no-cors',body:JSON.stringify(db.outbox[0])})}catch(e){break}
+  db.outbox.shift();save();
+ }
+ sending=false;draw();
+}
+function notify(subject,body){
+ if(db.hook){(db.outbox=db.outbox||[]).push({subject,body});save();flush();return}
+ const url='mailto:'+encodeURIComponent(db.mail||'')+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+ const m=modal(`<p>แจ้งเจ้าของร้านทางอีเมล แล้วกดส่งในแอปเมล</p><a href="${esc(url)}">เปิดอีเมล</a><div class="row"><button class="g" id="ok">ปิด</button></div>`);
+ m.querySelector('#ok').onclick=close;
+}
+function voidBill(x){
+ const m=modal(`<p>ยกเลิกบิล ${money(x.total)} และคืนสต็อก</p><input id="why" placeholder="เหตุผลที่ยกเลิก"><div class="row"><button class="g" id="no">ไม่ยกเลิก</button><button class="g go" id="yes">ยืนยัน</button></div>`);
+ m.querySelector('#no').onclick=close;
+ m.querySelector('#yes').onclick=()=>{
+  const why=m.querySelector('#why').value.trim();if(!why)return toast('ใส่เหตุผลก่อน');
+  x.void=true;x.why=why;x.voidAt=Date.now();x.lines.forEach(l=>{const p=byId(l.id);if(p)p.stock=r(p.stock+l.qty)});
+  save();close();draw();
+  const t=d=>new Date(d).toLocaleString('th-TH');
+  notify(`[${db.shop}] ยกเลิกบิล ${money(x.total)}`,`เหตุผล: ${why}\nยกเลิกเมื่อ: ${t(x.voidAt)}\nขายเมื่อ: ${t(x.date)}\nจ่ายด้วย: ${x.method}\n`+x.lines.map(l=>`${l.name} × ${l.qty} = ${money(l.qty*l.price)}`).join('\n'));
+ };
+}
+function receipt(x){
+ const text=`${db.shop}\n${new Date(x.date).toLocaleString('th-TH')}\n----------------\n${x.lines.map(l=>`${l.name}\n  ${l.qty} × ${money(l.price)} = ${money(l.qty*l.price)}`).join('\n')}\n----------------\nส่วนลด ${money(x.disc)}\nสุทธิ ${money(x.total)}\n${x.method} ${money(x.cash)}\nเงินทอน ${money(x.cash-x.total)}${x.void?'\n** ยกเลิกแล้ว **'+(x.why?' '+x.why:''):''}\nขอบคุณค่ะ/ครับ`;
+ const m=modal(`<pre>${esc(text)}</pre><div class="row">${x.void?'':'<button class="del" id="v">ยกเลิกบิล</button>'}${navigator.share?'<button class="g" id="sh">แชร์</button>':''}<button class="g go" id="ok">ปิด</button></div>`);
+ m.querySelector('#ok').onclick=close;
+ if(navigator.share)m.querySelector('#sh').onclick=()=>navigator.share({text}).catch(()=>{});
+ if(!x.void)m.querySelector('#v').onclick=()=>voidBill(x);
+}
+$('checkout').onclick=()=>{
+ if(!db.cart.length)return toast('ตะกร้าว่าง');
+ if(!canSave)return toast('บันทึกข้อมูลไม่ได้ ดูหน้าตั้งค่า');
+ const t=totals(),method=$('method').value,cash=method==='เงินสด'?r($('cash').value):t.total;
+ if(cash<t.total)return toast('ใส่จำนวนเงินที่รับมาให้ครบ');
+ const finish=()=>{
+  const old=JSON.stringify(db),x={date:Date.now(),lines:db.cart,disc:t.disc,total:t.total,cash,method};
+  x.lines.forEach(l=>{const p=byId(l.id);if(p)p.stock=r(p.stock-l.qty)});
+  db.sales.unshift(x);db.cart=[];
+  if(!save()){db=JSON.parse(old);return}
+  $('disc').value=$('cash').value='';$('method').selectedIndex=0;draw();receipt(x);
+  const w=low().filter(i=>x.lines.some(l=>l.id===i.id));
+  if(w.length){beep();$('modal').firstChild.insertAdjacentHTML('afterbegin','<p class="del"><b>⚠️ ใกล้หมด:</b> '+w.map(i=>esc(i.name)+' เหลือ '+i.stock).join(', ')+'</p>')}
+ };
+ method==='เงินสด'?finish():ask('ตรวจแล้วว่าเงิน '+money(t.total)+' เข้าบัญชีจริง?',finish);
+};
+$('hold').onclick=()=>{
+ if(db.cart.length){db.held.push(db.cart);db.cart=[];toast('พักบิลแล้ว กดอีกครั้งตอนตะกร้าว่างเพื่อเรียกคืน')}
+ else if(db.held.length)db.cart=db.held.shift();else return toast('ไม่มีบิลพัก');
+ save();draw();
+};
+$('clear').onclick=()=>db.cart.length&&ask('ล้างตะกร้า?',()=>{db.cart=[];save();draw()});
+$('new').onclick=()=>editor();
+$('export').onclick=async()=>{
+ db.backupAt=Date.now();save();draw();
+ const t=JSON.stringify(db);$('backup').value=t;$('backup').select();
+ try{await navigator.clipboard.writeText(t);toast('คัดลอกแล้ว ไปวางในแอปโน้ตได้เลย')}catch(e){toast('เลือกข้อความทั้งหมด แล้วคัดลอกไปเก็บในโน้ต')}
+};
+$('import').onclick=()=>{
+ let d;try{d=JSON.parse($('backup').value);if(!Array.isArray(d.items)||!Array.isArray(d.sales))throw 0}catch(e){return toast('ข้อมูลสำรองไม่ถูกต้อง')}
+ ask('ข้อมูลปัจจุบันจะถูกแทนที่ ตกลง?',()=>{db={...blank(),...d};save();$('shop').value=db.shop;draw();toast('กู้คืนแล้ว')});
+};
+$('file').onchange=async e=>{const f=e.target.files[0];if(f){$('backup').value=await f.text();toast('โหลดไฟล์แล้ว กด "กู้คืนข้อมูล"')}};
+$('shop').value=db.shop;$('shop').onchange=e=>{db.shop=e.target.value;save()};
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.p){stopCam();document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==d.p);document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));draw()}
+ if(d.add)add(d.add);
+ if(d.d)add(d.id,+d.d);
+ if(d.edit)editor(byId(d.edit));
+ if(d.bill)receipt(db.sales[d.bill]);
+ if(d.r)range(d.r);
+ if(d.c){$('cash').value=+d.c||totals().total;pay()}
+});
+$('from').onchange=$('to').onchange=report;
+$('line').onclick=()=>window.open('https://line.me/R/share?text='+encodeURIComponent(summary),'_blank')||toast('เปิด LINE ไม่ได้ ใช้ "คัดลอกสรุป"');
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(summary);toast('คัดลอกแล้ว')}catch(e){modal(`<textarea rows="12">${esc(summary)}</textarea><button onclick="close_()">ปิด</button>`)}};
+window.close_=close;
+$('daily').onclick=()=>{
+ range('0');
+ const d=new Date().toDateString(),sent=db.sentDay===d;
+ ask(sent?'วันนี้ส่งยอดไปแล้ว ส่งซ้ำอีกครั้ง?':'ส่งยอดขายวันนี้ให้เจ้าของ?',()=>{
+  db.sentDay=d;save();
+  notify(`[${db.shop}] ยอดขาย ${thDate(ymd(Date.now()))}`,summary+'\nส่งเมื่อ: '+new Date().toLocaleTimeString('th-TH'));
+  if(db.hook)toast(navigator.onLine===false?'ไม่มีเน็ต จะส่งเมื่อเน็ตกลับมา':'สั่งส่งแล้ว');
+ });
+};
+$('mail').value=db.mail||'';$('mail').onchange=e=>{db.mail=e.target.value.trim();save()};
+$('hook').value=db.hook||'';$('hook').onchange=e=>{db.hook=e.target.value.trim();save();flush()};
+$('test').onclick=()=>{notify('ทดสอบแจ้งเตือน '+db.shop,'ถ้าได้รับอีเมลนี้ แปลว่าตั้งค่าสำเร็จ');if(db.hook)toast('สั่งส่งแล้ว ตรวจอีเมลเจ้าของ')};
+window.onload=window.ononline=flush;
+$('q').oninput=$('find').oninput=draw;
+$('disc').oninput=$('cash').oninput=$('method').onchange=pay;
+$('q').onkeydown=e=>{
+ if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;
+ const hits=db.items.filter(i=>i.name.toLowerCase().includes(v.toLowerCase()));
+ e.target.value='';
+ if(byCode(v))scanned(v);else if(hits.length===1)add(hits[0].id);else if(hits.length){e.target.value=v;toast('แตะเลือกสินค้าด้านล่าง')}else scanned(v);
+ draw();
+};
+// เครื่องยิงบาร์โค้ด Bluetooth ใช้ได้แม้ไม่ได้แตะช่องค้นหา
+let buf='';
+document.addEventListener('keydown',e=>{
+ if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||$('sell').hidden||!$('modal').hidden)return;
+ if(e.key==='Enter'){if(buf){e.preventDefault();scanned(buf)}buf=''}else if(e.key.length===1)buf+=e.key;
+});
+range('0');draw();
+</script></body></html>
