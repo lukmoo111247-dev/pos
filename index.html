@@ -15,7 +15,7 @@ main{padding:10px}.box{background:#fff;border-radius:14px;padding:12px;margin-bo
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}.tiles button{text-align:left;min-height:80px}
 small{color:#5d7573;display:block}.big{font-size:30px;font-weight:800;text-align:right}
 .line{border-bottom:1px solid #e3ecea;padding:4px 0}
-#cam video{border-radius:10px}#toast{position:fixed;left:10px;right:10px;bottom:20px;padding:14px;border-radius:12px;background:#14302f;color:#fff;text-align:center;z-index:9;pointer-events:none}
+#cam video{border-radius:10px;width:100%}#toast{position:fixed;left:10px;right:10px;bottom:20px;padding:14px;border-radius:12px;background:#14302f;color:#fff;text-align:center;z-index:9;pointer-events:none}
 #modal{position:fixed;inset:0;background:#0008;z-index:5;overflow:auto;padding:30px 12px}#modal>div{background:#fff;border-radius:14px;padding:16px;max-width:460px;margin:auto}
 pre{white-space:pre-wrap;font-size:15px}[hidden]{display:none!important}
 </style></head><body>
@@ -60,7 +60,7 @@ pre{white-space:pre-wrap;font-size:15px}[hidden]{display:none!important}
 <input type="file" id="photo" accept="image/*" capture="environment" hidden>
 <div id="photobox" style="position:absolute;left:-9999px;width:800px"></div>
 <div id="modal" hidden><div></div></div><div id="toast" hidden></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/barcode-detector@3.0.8/dist/iife/ponyfill.min.js"></script>
 <script>
 const KEY='shoppos_v1',$=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -115,22 +115,38 @@ function editor(p,code='',toCart=false){
  };
 }
 
-async function stopCam(){const s=scanner;scanner=null;$('camwrap').hidden=true;if(s){try{await s.stop();s.clear()}catch(e){}}}
+let det=null;
+function detector(){
+ if(!window.BarcodeDetectionAPI){toast('โหลดตัวสแกนไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช');return null}
+ return det=det||new BarcodeDetectionAPI.BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code']});
+}
+function stopCam(){const s=scanner;scanner=null;$('camwrap').hidden=true;$('cam').innerHTML='';if(s)s.getTracks().forEach(t=>t.stop())}
 $('live').onclick=async()=>{
- if(!window.Html5Qrcode)return toast('โหลดตัวสแกนไม่ได้ ต้องต่ออินเทอร์เน็ต');
- if(scanner)return;
- beep();$('camwrap').hidden=false;const s=scanner=new Html5Qrcode('cam');
- try{await s.start({facingMode:'environment'},{fps:10},code=>{
-   const now=Date.now();if(code===last&&now-lastAt<2000){lastAt=now;return}
-   last=code;lastAt=now;scanned(code)})}
- catch(e){scanner=null;$('camwrap').hidden=true;toast('เปิดกล้องสดไม่ได้ ใช้ "ถ่ายรูปบาร์โค้ด" หรือเปิดใน Safari')}
+ const d=detector();if(!d||scanner)return;
+ beep();let s;
+ try{
+  s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}});
+  scanner=s;$('camwrap').hidden=false;
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=s;$('cam').appendChild(v);await v.play();
+  let fails=0;
+  while(scanner===s){
+   try{
+    const found=await d.detect(v);fails=0;
+    if(found.length&&scanner===s){
+     const code=found[0].rawValue,now=Date.now();
+     if(code===last&&now-lastAt<2000)lastAt=now;else{last=code;lastAt=now;scanned(code)}
+    }
+   }catch(e){if(++fails>20){stopCam();toast('ตัวอ่านบาร์โค้ดทำงานไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรช')}}
+   await new Promise(k=>setTimeout(k,150));
+  }
+ }catch(e){if(s)s.getTracks().forEach(t=>t.stop());stopCam();toast('เปิดกล้องไม่ได้ ตรวจว่าอนุญาตให้ใช้กล้องแล้ว')}
 };
 $('stop').onclick=stopCam;
-function photo(cb){if(!window.Html5Qrcode)return toast('โหลดตัวสแกนไม่ได้ ต้องต่ออินเทอร์เน็ต');stopCam();onScan=cb;$('photo').value='';$('photo').click()}
+function photo(cb){if(!detector())return;stopCam();onScan=cb;$('photo').value='';$('photo').click()}
 $('snap').onclick=()=>{beep();photo(scanned)};
 $('photo').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;toast('กำลังอ่าน...');
- try{const s=new Html5Qrcode('photobox'),code=await s.scanFile(f,false);s.clear();beep();onScan(code)}
+ try{const found=await det.detect(f);if(!found.length)throw 0;beep();onScan(found[0].rawValue)}
  catch(x){toast('อ่านไม่ได้ ถ่ายใกล้ ๆ ให้ชัดและตรง หรือพิมพ์รหัส')}
 };
 
