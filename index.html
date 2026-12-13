@@ -18,6 +18,7 @@ small{color:#5d7573;display:block}.big{font-size:30px;font-weight:800;text-align
 #cam video{border-radius:10px;width:100%}#toast{position:fixed;left:10px;right:10px;bottom:20px;padding:14px;border-radius:12px;background:#14302f;color:#fff;text-align:center;z-index:9;pointer-events:none}
 #modal{position:fixed;inset:0;background:#0008;z-index:5;overflow:auto;padding:30px 12px}#modal>div{background:#fff;border-radius:14px;padding:16px;max-width:460px;margin:auto}
 pre{white-space:pre-wrap;font-size:15px}[hidden]{display:none!important}
+.rc{font-size:14px;line-height:1.5;color:#000}.rc hr{border:0;border-top:1px dashed #000}.c{text-align:center}.ln{display:flex;justify-content:space-between;gap:8px}.ln.t{font-size:18px;font-weight:700}#qr img,#qr canvas{margin:8px auto;max-width:100%}
 @media print{@page{margin:0}body{background:#fff}body>:not(#modal){display:none!important}#modal{position:static;background:none;padding:0}#modal>div{max-width:72mm;margin:0;padding:3mm;border-radius:0}#modal .row,#modal p{display:none}pre{font:12px/1.5 "Thonburi",sans-serif;color:#000;margin:0}}
 </style></head><body>
 <nav><button data-p="sell" class="on">ขาย</button><button data-p="stock">สินค้า</button><button data-p="hist">ยอดขาย</button><button data-p="data">สำรอง/ตั้งค่า</button></nav>
@@ -52,6 +53,7 @@ pre{white-space:pre-wrap;font-size:15px}[hidden]{display:none!important}
  <small>อีเมลเจ้าของ (แจ้งเตือนเมื่อยกเลิกบิล)</small><div class="row"><input id="mail" type="email" placeholder="owner@gmail.com"></div>
  <small>ลิงก์ส่งอีเมลอัตโนมัติ (Google Apps Script)</small><div class="row"><input id="hook" placeholder="https://script.google.com/macros/s/.../exec" autocapitalize="off"><button id="test">ทดสอบ</button></div>
  <small>พร้อมเพย์รับเงิน (เบอร์ 10 หลัก, เลข 13 หลัก หรือเลขอ้างอิง K PLUS 15 หลัก)</small><div class="row"><input id="pp" inputmode="numeric" placeholder="08xxxxxxxx"></div>
+ <small>หัวใบเสร็จ (ที่อยู่ เบอร์โทร เลขผู้เสียภาษี)</small><textarea id="head" rows="3"></textarea>
  <p id="status"></p>
  <button class="go" id="export">สำรองข้อมูล</button>
  <p>กู้คืน: วางข้อความสำรองในช่องนี้ หรือเลือกไฟล์</p>
@@ -234,18 +236,27 @@ function promptpay(id,amount){
  const t=f('00','01')+f('01','12')+f('29',f('00','A000000677010111')+acc)+f('58','TH')+f('53','764')+f('54',amount.toFixed(2))+'6304';
  return t+crc16(t);
 }
+const num=n=>r(n).toLocaleString('th-TH',{minimumFractionDigits:2});
+const ln=(a,b,c='')=>`<div class="ln ${c}"><span>${a}</span><span>${b}</span></div>`;
+function slip(title,x){
+ return `<div class="rc"><div class="c"><b>${esc(db.shop)}</b><br>${esc(db.head||'').replace(/\n/g,'<br>')}<br><b>${title}</b></div>${x.no?ln('เลขที่',String(x.no).padStart(6,'0')):''}${ln('วันที่',new Date(x.date).toLocaleString('th-TH'))}<hr>`+
+ x.lines.map(l=>`<div>${esc(l.name)}</div>`+ln(`&nbsp;&nbsp;${l.qty} × ${num(l.price)}`,num(l.qty*l.price))).join('')+'<hr>'+
+ ln('จำนวนชิ้น',x.lines.reduce((t,l)=>t+l.qty,0))+(x.disc?ln('ส่วนลด','-'+num(x.disc)):'')+ln('ยอดสุทธิ',num(x.total),'t');
+}
 function showQR(total,done){
- const m=modal(`<div style="text-align:center"><b>สแกนจ่ายพร้อมเพย์</b><div class="big" style="text-align:center">${money(total)}</div><div id="qr" style="display:inline-block;padding:12px;background:#fff"></div><small>ให้ลูกค้าตรวจชื่อผู้รับก่อนโอน</small></div><div class="row"><button class="g" id="no">ยกเลิก</button><button class="g go" id="yes">ได้รับเงินแล้ว</button></div>`);
- new QRCode(m.querySelector('#qr'),{text:promptpay(db.pp,total),width:260,height:260,correctLevel:QRCode.CorrectLevel.M});
+ const t=totals(),bill=slip('ใบแจ้งยอดชำระ',{date:Date.now(),lines:db.cart,disc:t.disc,total})+'<hr><div class="c">สแกนจ่ายพร้อมเพย์ '+money(total)+'<div id="qr"></div>ตรวจชื่อผู้รับก่อนโอน<br>(ยังไม่ใช่ใบเสร็จรับเงิน)</div></div>';
+ const m=modal(bill+`<div class="row"><button class="g" id="no">ยกเลิก</button><button class="g" id="pr">พิมพ์บิล+QR</button><button class="g go" id="yes">ได้รับเงินแล้ว</button></div>`);
+ new QRCode(m.querySelector('#qr'),{text:promptpay(db.pp,total),width:220,height:220,correctLevel:QRCode.CorrectLevel.M});
  m.querySelector('#no').onclick=close;
+ m.querySelector('#pr').onclick=()=>window.print();
  m.querySelector('#yes').onclick=()=>{close();done()};
 }
 function receipt(x){
- const text=`${db.shop}\n${new Date(x.date).toLocaleString('th-TH')}\n----------------\n${x.lines.map(l=>`${l.name}\n  ${l.qty} × ${money(l.price)} = ${money(l.qty*l.price)}`).join('\n')}\n----------------\nส่วนลด ${money(x.disc)}\nสุทธิ ${money(x.total)}\n${x.method} ${money(x.cash)}\nเงินทอน ${money(x.cash-x.total)}${x.void?'\n** ยกเลิกแล้ว **'+(x.why?' '+x.why:''):''}\nขอบคุณค่ะ/ครับ`;
- const m=modal(`<pre>${esc(text)}</pre><div class="row">${x.void?'':'<button class="del" id="v">ยกเลิกบิล</button>'}${navigator.share?'<button class="g" id="sh">แชร์</button>':''}<button class="g" id="pr">พิมพ์ใบเสร็จ</button><button class="g go" id="ok">ปิด</button></div>`);
+ const html=slip('ใบเสร็จรับเงิน',x)+ln(esc(x.method),num(x.cash))+(x.method==='เงินสด'?ln('เงินทอน',num(x.cash-x.total)):'')+(x.void?'<div class="c"><b>** ยกเลิกแล้ว **</b> '+esc(x.why||'')+'</div>':'')+'<hr><div class="c">ขอบคุณที่ใช้บริการ</div></div>';
+ const m=modal(html+`<div class="row">${x.void?'':'<button class="del" id="v">ยกเลิกบิล</button>'}${navigator.share?'<button class="g" id="sh">แชร์</button>':''}<button class="g" id="pr">พิมพ์ใบเสร็จ</button><button class="g go" id="ok">ปิด</button></div>`);
  m.querySelector('#pr').onclick=()=>window.print();
  m.querySelector('#ok').onclick=close;
- if(navigator.share)m.querySelector('#sh').onclick=()=>navigator.share({text}).catch(()=>{});
+ if(navigator.share)m.querySelector('#sh').onclick=()=>navigator.share({text:m.querySelector('.rc').innerText}).catch(()=>{});
  if(!x.void)m.querySelector('#v').onclick=()=>voidBill(x);
 }
 $('checkout').onclick=()=>{
@@ -254,7 +265,7 @@ $('checkout').onclick=()=>{
  const t=totals(),method=$('method').value,cash=method==='เงินสด'?r($('cash').value):t.total;
  if(cash<t.total)return toast('ใส่จำนวนเงินที่รับมาให้ครบ');
  const finish=()=>{
-  const old=JSON.stringify(db),x={date:Date.now(),lines:db.cart,disc:t.disc,total:t.total,cash,method};
+  const old=JSON.stringify(db),x={no:db.seq=(db.seq||0)+1,date:Date.now(),lines:db.cart,disc:t.disc,total:t.total,cash,method};
   x.lines.forEach(l=>{const p=byId(l.id);if(p)p.stock=r(p.stock-l.qty)});
   db.sales.unshift(x);db.cart=[];
   if(!save()){db=JSON.parse(old);return}
@@ -296,6 +307,7 @@ $('from').onchange=$('to').onchange=report;
 $('line').onclick=()=>window.open('https://line.me/R/share?text='+encodeURIComponent(summary),'_blank')||toast('เปิด LINE ไม่ได้ ใช้ "คัดลอกสรุป"');
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(summary);toast('คัดลอกแล้ว')}catch(e){modal(`<textarea rows="12">${esc(summary)}</textarea><button onclick="close_()">ปิด</button>`)}};
 window.close_=close;
+$('head').value=db.head||'';$('head').onchange=e=>{db.head=e.target.value.trim();save()};
 $('pp').value=db.pp||'';$('pp').onchange=e=>{const v=e.target.value.replace(/\D/g,'');if(v&&![10,13,15].includes(v.length))return toast('ต้องเป็นเลข 10, 13 หรือ 15 หลัก');db.pp=e.target.value=v;save();toast('บันทึกพร้อมเพย์แล้ว')};
 $('daily').onclick=()=>{
  range('0');
