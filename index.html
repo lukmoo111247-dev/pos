@@ -51,7 +51,7 @@ pre{white-space:pre-wrap;font-size:15px}[hidden]{display:none!important}
  <div class="row"><input id="shop" placeholder="ชื่อร้าน"></div>
  <small>อีเมลเจ้าของ (แจ้งเตือนเมื่อยกเลิกบิล)</small><div class="row"><input id="mail" type="email" placeholder="owner@gmail.com"></div>
  <small>ลิงก์ส่งอีเมลอัตโนมัติ (Google Apps Script)</small><div class="row"><input id="hook" placeholder="https://script.google.com/macros/s/.../exec" autocapitalize="off"><button id="test">ทดสอบ</button></div>
- <small>พร้อมเพย์รับเงิน (เบอร์มือถือ 10 หลัก หรือเลข 13 หลัก)</small><div class="row"><input id="pp" inputmode="numeric" placeholder="08xxxxxxxx"></div>
+ <small>พร้อมเพย์รับเงิน (เบอร์ 10 หลัก, เลข 13 หลัก หรือเลขอ้างอิง K PLUS 15 หลัก)</small><div class="row"><input id="pp" inputmode="numeric" placeholder="08xxxxxxxx"></div>
  <p id="status"></p>
  <button class="go" id="export">สำรองข้อมูล</button>
  <p>กู้คืน: วางข้อความสำรองในช่องนี้ หรือเลือกไฟล์</p>
@@ -72,6 +72,8 @@ const money=n=>'฿'+r(n).toLocaleString('th-TH',{minimumFractionDigits:2});
 const blank=()=>({shop:'ร้านของฉัน',items:[],sales:[],held:[],cart:[],backupAt:0});
 let db=blank(),canSave=true,scanner=null,onScan=null,last='',lastAt=0,audio,tt;
 try{const s=localStorage.getItem(KEY);if(s)db={...blank(),...JSON.parse(s)}}catch(e){canSave=false}
+// QR รับเงินของร้าน (เลขอ้างอิง K PLUS จากรูป QR)
+if(!db.qrShop){db.pp='004999177039616';db.qrShop=1}
 function save(){
  if(!canSave)return false;
  try{localStorage.setItem(KEY,JSON.stringify(db));return true}
@@ -228,7 +230,7 @@ function voidBill(x){
 function crc16(t){let c=0xFFFF;for(const ch of t){c^=ch.charCodeAt(0)<<8;for(let i=0;i<8;i++)c=(c&0x8000?(c<<1)^0x1021:c<<1)&0xFFFF}return c.toString(16).toUpperCase().padStart(4,'0')}
 function promptpay(id,amount){
  const f=(t,v)=>t+String(v.length).padStart(2,'0')+v;
- const acc=id.length===10?f('01','0066'+id.slice(1)):f('02',id);
+ const acc=id.length===10?f('01','0066'+id.slice(1)):f(id.length===15?'03':'02',id);
  const t=f('00','01')+f('01','12')+f('29',f('00','A000000677010111')+acc)+f('58','TH')+f('53','764')+f('54',amount.toFixed(2))+'6304';
  return t+crc16(t);
 }
@@ -294,7 +296,7 @@ $('from').onchange=$('to').onchange=report;
 $('line').onclick=()=>window.open('https://line.me/R/share?text='+encodeURIComponent(summary),'_blank')||toast('เปิด LINE ไม่ได้ ใช้ "คัดลอกสรุป"');
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(summary);toast('คัดลอกแล้ว')}catch(e){modal(`<textarea rows="12">${esc(summary)}</textarea><button onclick="close_()">ปิด</button>`)}};
 window.close_=close;
-$('pp').value=db.pp||'';$('pp').onchange=e=>{const v=e.target.value.replace(/\D/g,'');if(v&&v.length!==10&&v.length!==13)return toast('ต้องเป็นเลข 10 หรือ 13 หลัก');db.pp=e.target.value=v;save();toast('บันทึกพร้อมเพย์แล้ว')};
+$('pp').value=db.pp||'';$('pp').onchange=e=>{const v=e.target.value.replace(/\D/g,'');if(v&&![10,13,15].includes(v.length))return toast('ต้องเป็นเลข 10, 13 หรือ 15 หลัก');db.pp=e.target.value=v;save();toast('บันทึกพร้อมเพย์แล้ว')};
 $('daily').onclick=()=>{
  range('0');
  const d=new Date().toDateString(),sent=db.sentDay===d;
